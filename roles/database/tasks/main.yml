@@ -1,0 +1,64 @@
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name: ["postgresql-{{ postgres_version }}", prometheus-postgres-exporter, python3-psycopg2]
+    install_recommends: false
+
+- name: Configure PostgreSQL
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "/etc/postgresql/{{ postgres_version }}/main/{{ item.dest }}"
+    owner: postgres
+    group: postgres
+    mode: "0640"
+  loop:
+    - {src: postgresql.conf.j2, dest: conf.d/fleet.conf}
+    - {src: pg_hba.conf.j2, dest: pg_hba.conf}
+  notify: Restart PostgreSQL
+
+- name: Apply the configuration now
+  ansible.builtin.meta: flush_handlers
+
+- name: Start PostgreSQL
+  ansible.builtin.service:
+    name: postgresql@{{ postgres_version }}-main
+    state: started
+    enabled: true
+
+- name: Create the accounts
+  community.postgresql.postgresql_user:
+    name: "{{ item.name }}"
+    password: "{{ item.password }}"
+  become: true
+  become_user: postgres
+  environment:
+    PGOPTIONS: "-c password_encryption=scram-sha-256"
+  loop:
+    - {name: app, password: "{{ db_password }}"}
+    - {name: exporter, password: "{{ exporter_password }}"}
+  no_log: true
+
+- name: Let the exporter read statistics, and nothing else
+  community.postgresql.postgresql_membership:
+    group: pg_monitor
+    target_role: exporter
+  become: true
+  become_user: postgres
+
+- name: Create the database
+  community.postgresql.postgresql_db:
+    name: app
+    owner: app
+  become: true
+  become_user: postgres
+
+- name: Configure the PostgreSQL metrics
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-postgres-exporter
+    content: |
+      DATA_SOURCE_NAME="postgresql://exporter:{{ exporter_password }}@127.0.0.1:5432/postgres?sslmode=disable"
+      ARGS=""
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart the exporter

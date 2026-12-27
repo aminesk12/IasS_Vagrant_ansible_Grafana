@@ -1,0 +1,25 @@
+# The same checks as .github/workflows/ci.yml, for GitLab
+stages: [lint, fleet]
+
+lint:
+  stage: lint
+  image: python:3.12-slim
+  script:
+    - apt-get update -q && apt-get install -y -q git
+    - pip install -q ansible==14.7.0 ansible-lint==26.11.1 ruff==0.17.8
+    - ansible-lint
+    - ruff check .
+
+fleet:
+  stage: fleet
+  image: docker:28
+  services: ["docker:28-dind"]
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+  timeout: 30 minutes
+  script:
+    - docker compose up -d --build
+    - docker compose run --rm control deploy
+    - docker compose run --rm control idempotence
+    - docker compose run --rm control test
+    - docker compose run --rm control drill

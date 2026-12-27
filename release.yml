@@ -1,0 +1,7 @@
+# Deploy only the application: ansible-playbook release.yml
+- name: Application, one server at a time
+  hosts: webservers
+  serial: 1
+  max_fail_percentage: 0
+  roles:
+    - app

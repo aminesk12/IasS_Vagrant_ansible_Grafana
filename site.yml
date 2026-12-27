@@ -1,0 +1,46 @@
+# The whole fleet, from bare servers to a running service. Safe to run again.
+- name: Every server
+  hosts: all
+  roles:
+    - base
+
+- name: Database and its backups
+  hosts: databases:operations
+  roles:
+    - backup
+
+- name: Database
+  hosts: databases
+  roles:
+    - database
+
+- name: First backup
+  hosts: operations
+  tasks:
+    - name: Prepare the repository and take a first backup
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: first
+
+- name: Load balancer
+  hosts: loadbalancers
+  roles:
+    - loadbalancer
+
+- name: Application, one server at a time
+  hosts: webservers
+  serial: 1
+  max_fail_percentage: 0    # a failure on the first server protects the others
+  roles:
+    - app
+
+- name: Monitoring
+  hosts: operations
+  roles:
+    - monitoring
+
+- name: Logs and dashboards
+  hosts: all
+  tags: logs
+  roles:
+    - logs

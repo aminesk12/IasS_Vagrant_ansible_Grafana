@@ -1,0 +1,41 @@
+- name: Create the backup repository
+  ansible.builtin.command: pgbackrest --stanza=main stanza-create
+  args:
+    creates: /var/lib/pgbackrest/backup/main/backup.info
+  become: true
+  become_user: postgres
+
+- name: Install the backup job
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: backup.sh.j2, dest: /usr/local/bin/fleet-backup, mode: "0755"}
+    - {src: backup.service.j2, dest: /etc/systemd/system/pgbackrest@.service, mode: "0644"}
+    - {src: backup.timer.j2, dest: /etc/systemd/system/pgbackrest@.timer, mode: "0644"}
+
+- name: Create the schedule folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/pgbackrest@full.timer.d
+    state: directory
+    mode: "0755"
+
+- name: Schedule a full backup every night
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/pgbackrest@full.timer.d/when.conf
+    content: "[Timer]\nOnCalendar=\nOnCalendar=02:30\n"
+    mode: "0644"
+
+- name: Take the first backup
+  ansible.builtin.command: systemctl start pgbackrest@full.service # noqa: command-instead-of-module
+  args:
+    creates: /var/lib/prometheus/node-exporter/backup.prom
+
+- name: Start the schedule
+  ansible.builtin.systemd_service:
+    name: pgbackrest@{{ item }}.timer
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: [full, incr]

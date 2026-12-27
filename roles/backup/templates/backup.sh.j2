@@ -1,0 +1,8 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Usage: fleet-backup full|incr. Records success, so that an alert can notice silence.
+set -eu
+runuser -u postgres -- pgbackrest --stanza=main --type="$1" backup
+out=/var/lib/prometheus/node-exporter/backup.prom
+echo "fleet_backup_last_success_seconds $(date +%s)" > "$out.tmp"
+mv "$out.tmp" "$out"

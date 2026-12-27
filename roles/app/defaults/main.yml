@@ -1,0 +1,4 @@
+app_source: "{{ playbook_dir }}/app"
+# The version is the content: the same code always has the same name
+app_version: "{{ lookup('ansible.builtin.pipe', 'cat ' ~ app_source ~ '/* | sha256sum | cut -c1-12') }}"
+app_release_dir: "/opt/app/releases/{{ app_version }}"

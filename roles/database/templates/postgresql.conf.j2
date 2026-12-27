@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+listen_addresses = '{{ ip }},127.0.0.1'
+password_encryption = scram-sha-256
+max_connections = 50
+shared_buffers = 64MB
+log_min_duration_statement = 500
+
+# Send every change to the backup server, at most {{ wal_archive_timeout }} s after it happens
+wal_level = replica
+archive_mode = on
+archive_command = 'pgbackrest --stanza=main archive-push %p'
+archive_timeout = {{ wal_archive_timeout }}

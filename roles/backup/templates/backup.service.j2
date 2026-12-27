@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+[Unit]
+Description=PostgreSQL %i backup
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock /run/fleet-backup.lock /usr/local/bin/fleet-backup %i

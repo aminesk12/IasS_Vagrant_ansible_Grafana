@@ -1,0 +1,14 @@
+- name: Restart alloy
+  ansible.builtin.service:
+    name: alloy
+    state: restarted
+
+- name: Restart loki
+  ansible.builtin.service:
+    name: loki
+    state: restarted
+
+- name: Restart grafana-server
+  ansible.builtin.service:
+    name: grafana-server
+    state: restarted

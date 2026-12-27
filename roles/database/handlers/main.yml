@@ -1,0 +1,9 @@
+- name: Restart PostgreSQL
+  ansible.builtin.service:
+    name: postgresql@{{ postgres_version }}-main
+    state: restarted
+
+- name: Restart the exporter
+  ansible.builtin.service:
+    name: prometheus-postgres-exporter
+    state: restarted

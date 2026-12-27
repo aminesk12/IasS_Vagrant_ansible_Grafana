@@ -18,11 +18,11 @@ flowchart LR
 
 ## What the tests prove
 
-| Event | Result in a test run |
+| Event | Result over several test runs |
 |---|---|
-| A web server is killed under traffic | 0 of 131 requests lost |
-| A new release, then a broken one | 0 of 398 requests lost, the broken one is rolled back |
-| The database's disk is erased | Service back in 10 s, the last 26 s of data lost |
+| A web server is killed under traffic | No request lost |
+| A new release, then a broken one | No request lost, the broken one is rolled back |
+| The database's disk is erased | Service back in 9 to 13 s, the last 11 to 54 s of data lost |
 | The deployment runs a second time | Nothing changes |
 
 The data loss depends on when the failure happens. It is limited by design to about one minute, because PostgreSQL sends its changes to the backup server at least every 60 seconds. The database is small here: restoring a large one takes longer.

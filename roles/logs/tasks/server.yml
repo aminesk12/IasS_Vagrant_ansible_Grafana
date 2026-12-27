@@ -3,6 +3,13 @@
     name: [loki, grafana]
     install_recommends: false
 
+- name: Create the log store
+  ansible.builtin.file:
+    path: /var/lib/loki
+    state: directory
+    owner: loki
+    mode: "0750"
+
 - name: Configure Loki
   ansible.builtin.copy:
     src: loki.yml
@@ -55,3 +62,18 @@
     enabled: true
     daemon_reload: true
   loop: [loki, grafana-server]
+
+- name: Apply changes now
+  ansible.builtin.meta: flush_handlers
+
+# "Started" is not enough: a service that crashes in a loop also looks started
+- name: Check that Loki and Grafana answer
+  ansible.builtin.uri:
+    url: "{{ item }}"
+  register: logs_ready
+  until: logs_ready.status == 200
+  retries: 60
+  delay: 2
+  loop:
+    - http://127.0.0.1:3100/ready
+    - http://127.0.0.1:3000/api/health

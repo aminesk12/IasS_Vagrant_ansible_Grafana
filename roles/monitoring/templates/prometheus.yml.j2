@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+rule_files: [/etc/prometheus/alerts.yml]
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["localhost:9093"]}]
+scrape_configs:
+{% macro job(name, hosts, port) %}
+  - job_name: {{ name }}
+    static_configs:
+{% for h in hosts %}
+      - targets: ["{{ hostvars[h].ip }}:{{ port }}"]
+        labels: {host: {{ h }}}
+{% endfor %}
+{% endmacro %}
+{{ job('system', groups['all'], 9100) }}
+{{ job('app', groups['webservers'], app_port) }}
+{{ job('haproxy', groups['loadbalancers'], 8404) }}
+{{ job('postgresql', groups['databases'], 9187) }}

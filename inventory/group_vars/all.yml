@@ -1,0 +1,20 @@
+# Generated on first use and kept in the "secrets" volume. Never in Git.
+db_password: "{{ lookup('ansible.builtin.password', '/secrets/db_app', length=32, chars=['ascii_letters', 'digits']) }}"
+exporter_password: "{{ lookup('ansible.builtin.password', '/secrets/db_exporter', length=32, chars=['ascii_letters', 'digits']) }}"
+grafana_password: "{{ lookup('ansible.builtin.password', '/secrets/grafana_admin', length=24, chars=['ascii_letters', 'digits']) }}"
+
+ops_ip: "{{ hostvars[groups['operations'][0]].ip }}"
+db_ip: "{{ hostvars[groups['databases'][0]].ip }}"
+lb_ip: "{{ hostvars[groups['loadbalancers'][0]].ip }}"
+web_ips: "{{ groups['webservers'] | map('extract', hostvars, 'ip') | list }}"
+
+app_port: 8000
+postgres_version: "16"
+# A backup is at most this old if everything is lost (seconds)
+wal_archive_timeout: 60
+
+# Who may open which port. Everything else is refused.
+firewall_common:
+  - {port: 22, from: ["{{ control_ip }}"]}
+  - {port: 9100, from: ["{{ ops_ip }}"]}
+firewall_extra: []

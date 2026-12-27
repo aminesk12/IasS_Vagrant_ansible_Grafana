@@ -1,0 +1,62 @@
+- name: Install the basics
+  ansible.builtin.apt:
+    name: [nftables, prometheus-node-exporter, curl, tzdata]
+    install_recommends: false
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Harden SSH
+  ansible.builtin.template:
+    src: sshd.conf.j2
+    dest: /etc/ssh/sshd_config.d/05-hardening.conf
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart SSH
+
+- name: Create the logging configuration folder
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Keep logs for two weeks at most
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/fleet.conf
+    content: "[Journal]\nStorage=persistent\nSystemMaxUse=200M\nMaxRetentionSec=2week\n"
+    mode: "0644"
+  notify: Restart journald
+
+- name: Write the firewall rules
+  ansible.builtin.template:
+    src: firewall.nft.j2
+    dest: /etc/fleet-firewall.nft
+    mode: "0600"
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload the firewall
+
+- name: Install the firewall service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/fleet-firewall.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Fleet firewall
+      Before=network-online.target
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f /etc/fleet-firewall.nft
+      ExecReload=/usr/sbin/nft -f /etc/fleet-firewall.nft
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Start the firewall and the system metrics
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: [fleet-firewall, prometheus-node-exporter]
+
+- name: Apply changes now
+  ansible.builtin.meta: flush_handlers

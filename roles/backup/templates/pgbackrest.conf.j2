@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+[global]
+log-level-console=warn
+log-level-file=info
+{% if inventory_hostname in groups['databases'] %}
+repo1-host={{ ops_ip }}
+repo1-host-user=postgres
+{% else %}
+repo1-path=/var/lib/pgbackrest
+repo1-retention-full=3
+start-fast=y
+{% endif %}
+compress-type=zst
+
+[main]
+pg1-path=/var/lib/postgresql/{{ postgres_version }}/main
+{% if inventory_hostname in groups['operations'] %}
+pg1-host={{ db_ip }}
+pg1-host-user=postgres
+{% endif %}

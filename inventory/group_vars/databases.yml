@@ -1,0 +1,4 @@
+firewall_extra:
+  - {port: 5432, from: "{{ web_ips }}"}
+  - {port: 9187, from: ["{{ ops_ip }}"]}
+  - {port: 22, from: ["{{ ops_ip }}"]}   # pgBackRest

@@ -1,0 +1,21 @@
+- name: Install HAProxy
+  ansible.builtin.apt:
+    name: [haproxy, socat]
+    install_recommends: false
+
+- name: Configure HAProxy
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+    validate: /usr/sbin/haproxy -c -f %s
+  notify: Reload HAProxy
+
+- name: Start HAProxy
+  ansible.builtin.service:
+    name: haproxy
+    state: started
+    enabled: true
+
+- name: Apply changes now
+  ansible.builtin.meta: flush_handlers

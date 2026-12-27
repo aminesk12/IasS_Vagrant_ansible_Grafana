@@ -1,0 +1,30 @@
+groups:
+  - name: fleet
+    rules:
+      - alert: ServerDown
+        expr: up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.job }} on {{ $labels.host }} does not answer"}
+      - alert: VisitorsSeeErrors
+        expr: >-
+          sum(rate(haproxy_frontend_http_responses_total{proxy="web",code="5xx"}[5m]))
+          / sum(rate(haproxy_frontend_http_responses_total{proxy="web"}[5m])) > 0.05
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "More than 5% of requests fail"}
+      - alert: BackupTooOld
+        expr: time() - fleet_backup_last_success_seconds > 3 * 3600 or absent(fleet_backup_last_success_seconds)
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "No successful database backup for 3 hours"}
+      - alert: ChangesNotArchived
+        expr: rate(pg_stat_archiver_failed_count[10m]) > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "PostgreSQL cannot send its changes to the backup server"}
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes < 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "Less than 10% of disk left on {{ $labels.host }}"}

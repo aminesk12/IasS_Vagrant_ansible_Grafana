@@ -1,0 +1,72 @@
+- name: Create the tables
+  ansible.builtin.command: psql -v ON_ERROR_STOP=1 -qf {{ app_release_dir }}/schema.sql
+  environment:
+    PGHOST: "{{ db_ip }}"
+    PGUSER: app
+    PGDATABASE: app
+    PGPASSWORD: "{{ db_password }}"
+  run_once: true
+  changed_when: false
+
+- name: Replace the running release
+  block:
+    - name: Stop sending visitors to this server
+      ansible.builtin.include_tasks: traffic.yml
+      vars:
+        app_traffic: drain
+
+    - name: Switch to the new release
+      ansible.builtin.file:
+        src: "{{ app_release_dir }}"
+        dest: /opt/app/current
+        state: link
+
+    - name: Restart the application
+      ansible.builtin.systemd_service:
+        name: app
+        state: restarted
+        daemon_reload: true
+
+    - name: Check that it really works
+      ansible.builtin.uri: &health
+        url: "http://127.0.0.1:{{ app_port }}/healthz"
+      register: app_health
+      until: app_health.status == 200
+      retries: 15
+      delay: 1
+
+  rescue:
+    - name: Go back to the previous release
+      when: app_previous | length > 0
+      block:
+        - name: Switch back
+          ansible.builtin.file:
+            src: "{{ app_previous }}"
+            dest: /opt/app/current
+            state: link
+
+        - name: Restart the previous release
+          ansible.builtin.systemd_service:
+            name: app
+            state: restarted
+
+        - name: Check the previous release
+          ansible.builtin.uri: *health
+          register: app_health
+          until: app_health.status == 200
+          retries: 15
+          delay: 1
+
+        - name: Send visitors again
+          ansible.builtin.include_tasks: traffic.yml
+          vars:
+            app_traffic: ready
+
+    - name: Stop the deployment
+      ansible.builtin.fail:
+        msg: "Release {{ app_version }} is unhealthy. {{ inventory_hostname }} went back to {{ app_previous | basename | default('nothing', true) }}."
+
+- name: Send visitors again
+  ansible.builtin.include_tasks: traffic.yml
+  vars:
+    app_traffic: ready

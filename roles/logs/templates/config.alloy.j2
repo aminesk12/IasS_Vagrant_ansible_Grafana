@@ -1,0 +1,25 @@
+// {{ ansible_managed }}
+// Send the system journal, where every service writes, to Loki.
+loki.source.journal "system" {
+  max_age    = "1h"
+  forward_to = [loki.write.ops.receiver]
+  relabel_rules = loki.relabel.journal.rules
+}
+
+loki.relabel "journal" {
+  forward_to = []
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    target_label = "host"
+    replacement  = "{{ inventory_hostname }}"
+  }
+}
+
+loki.write "ops" {
+  endpoint {
+    url = "http://{{ ops_ip }}:3100/loki/api/v1/push"
+  }
+}

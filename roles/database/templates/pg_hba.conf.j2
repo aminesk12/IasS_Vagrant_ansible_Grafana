@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+local   all   postgres                    peer
+host    postgres  exporter  127.0.0.1/32  scram-sha-256
+{% for address in web_ips %}
+host    app   app   {{ address }}/32   scram-sha-256
+{% endfor %}

@@ -1,0 +1,79 @@
+- name: Install Loki and Grafana
+  ansible.builtin.apt:
+    name: [loki, grafana]
+    install_recommends: false
+
+- name: Create the log store
+  ansible.builtin.file:
+    path: /var/lib/loki
+    state: directory
+    owner: loki
+    mode: "0750"
+
+- name: Configure Loki
+  ansible.builtin.copy:
+    src: loki.yml
+    dest: /etc/loki/config.yml
+    mode: "0644"
+  notify: Restart loki
+
+- name: Create the dashboard folder
+  ansible.builtin.file:
+    path: /var/lib/grafana-dashboards
+    state: directory
+    mode: "0755"
+
+- name: Configure Grafana
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - {src: datasources.yml, dest: /etc/grafana/provisioning/datasources/fleet.yml}
+    - {src: dashboards.yml, dest: /etc/grafana/provisioning/dashboards/fleet.yml}
+    - {src: fleet.json, dest: /var/lib/grafana-dashboards/fleet.json}
+  notify: Restart grafana-server
+
+- name: Set the Grafana options
+  ansible.builtin.template:
+    src: grafana.env.j2
+    dest: /etc/default/grafana-fleet
+    mode: "0600"
+  no_log: true
+  notify: Restart grafana-server
+
+- name: Create the Grafana service folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/grafana-server.service.d
+    state: directory
+    mode: "0755"
+
+- name: Pass the options to the service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/grafana-server.service.d/fleet.conf
+    content: "[Service]\nEnvironmentFile=/etc/default/grafana-fleet\n"
+    mode: "0644"
+  notify: Restart grafana-server
+
+- name: Start Loki and Grafana
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: [loki, grafana-server]
+
+- name: Apply changes now
+  ansible.builtin.meta: flush_handlers
+
+# "Started" is not enough: a service that crashes in a loop also looks started
+- name: Check that Loki and Grafana answer
+  ansible.builtin.uri:
+    url: "{{ item }}"
+  register: logs_ready
+  until: logs_ready.status == 200
+  retries: 60
+  delay: 2
+  loop:
+    - http://127.0.0.1:3100/ready
+    - http://127.0.0.1:3000/api/health

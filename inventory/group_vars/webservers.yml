@@ -1,0 +1,2 @@
+firewall_extra:
+  - {port: "{{ app_port }}", from: ["{{ lb_ip }}", "{{ ops_ip }}"]}

@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Event log
+After=network-online.target
+
+[Service]
+User=app
+EnvironmentFile=/etc/app.env
+WorkingDirectory=/opt/app/current
+ExecStart=/bin/sh -c 'APP_VERSION=$$(basename $$(readlink /opt/app/current)) exec /usr/bin/gunicorn --bind {{ ip }}:{{ app_port }} --bind 127.0.0.1:{{ app_port }} --threads 8 --access-logfile - app:app'
+Restart=always
+RestartSec=1
+
+# The application can read its code and use the network. Nothing more.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,5 @@
+firewall_extra:
+  - {port: 3000, from: any}
+  - {port: 9090, from: any}
+  - {port: 3100, from: "{{ groups['all'] | map('extract', hostvars, 'ip') | list }}"}
+  - {port: 22, from: ["{{ db_ip }}"]}    # pgBackRest

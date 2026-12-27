@@ -1,0 +1,4 @@
+compose.local.yml
+*.retry
+__pycache__/
+.ansible/

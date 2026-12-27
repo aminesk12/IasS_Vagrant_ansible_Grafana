@@ -1,0 +1,59 @@
+x-server: &server
+  image: fleet-server
+  pull_policy: never          # built by the "keys" service below
+  privileged: true            # systemd and a firewall need it. Local demonstration only
+  tmpfs: [/run, /run/lock, /tmp]
+  depends_on:
+    keys: {condition: service_completed_successfully}
+
+services:
+  keys:                       # creates the SSH keys on first start
+    build: {context: docker, dockerfile: server.Dockerfile}
+    image: fleet-server
+    volumes: ["control-keys:/control", "server-keys:/servers"]
+    command: ["sh", "/usr/local/bin/fleet-keys"]
+
+  lb:
+    <<: *server
+    hostname: lb
+    volumes: [{type: volume, source: server-keys, target: /etc/fleet, read_only: true, volume: {subpath: lb}}]
+    ports: ["127.0.0.1:8085:80"]
+    networks: {fleet: {ipv4_address: 10.77.0.11}}
+  web1:
+    <<: *server
+    hostname: web1
+    volumes: [{type: volume, source: server-keys, target: /etc/fleet, read_only: true, volume: {subpath: web1}}]
+    networks: {fleet: {ipv4_address: 10.77.0.21}}
+  web2:
+    <<: *server
+    hostname: web2
+    volumes: [{type: volume, source: server-keys, target: /etc/fleet, read_only: true, volume: {subpath: web2}}]
+    networks: {fleet: {ipv4_address: 10.77.0.22}}
+  db:
+    <<: *server
+    hostname: db
+    volumes: [{type: volume, source: server-keys, target: /etc/fleet, read_only: true, volume: {subpath: db}}]
+    networks: {fleet: {ipv4_address: 10.77.0.31}}
+  ops:                        # monitoring, and the backups, away from the database
+    <<: *server
+    hostname: ops
+    volumes: [{type: volume, source: server-keys, target: /etc/fleet, read_only: true, volume: {subpath: ops}}]
+    ports: ["127.0.0.1:3002:3000", "127.0.0.1:9095:9090"]
+    networks: {fleet: {ipv4_address: 10.77.0.41}}
+
+  control:                    # docker compose run --rm control deploy
+    build: {context: docker, dockerfile: control.Dockerfile}
+    image: fleet-control
+    profiles: [tools]
+    volumes: [".:/fleet:ro", "control-keys:/keys:ro", "secrets:/secrets"]
+    networks: {fleet: {ipv4_address: 10.77.0.10}}
+    depends_on: [lb, web1, web2, db, ops]
+
+networks:
+  fleet:
+    ipam: {config: [{subnet: 10.77.0.0/24}]}
+
+volumes:
+  control-keys:
+  server-keys:
+  secrets:

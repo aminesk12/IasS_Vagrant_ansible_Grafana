@@ -1,0 +1,3 @@
+firewall_extra:
+  - {port: 80, from: any}
+  - {port: 8404, from: ["{{ ops_ip }}"]}

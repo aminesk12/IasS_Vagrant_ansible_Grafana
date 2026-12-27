@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+# Only this table is replaced: a global flush would break Docker's own rules.
+table inet fleet
+delete table inet fleet
+table inet fleet {
+  chain input {
+    type filter hook input priority 10; policy drop;
+    ct state established,related accept
+    iif lo accept
+    icmp type echo-request accept
+{% for rule in firewall_common + firewall_extra %}
+{% if rule.from == 'any' %}
+    tcp dport {{ rule.port }} accept
+{% else %}
+    ip saddr { {{ rule.from | join(', ') }} } tcp dport {{ rule.port }} accept
+{% endif %}
+{% endfor %}
+  }
+}

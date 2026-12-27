@@ -1,0 +1,53 @@
+# Rebuild the database from the backups on the ops server.
+- name: Restore
+  hosts: databases
+  gather_facts: false
+  vars:
+    data_dir: /var/lib/postgresql/{{ postgres_version }}/main
+  tasks:
+    - name: Look for an existing database
+      ansible.builtin.stat:
+        path: "{{ data_dir }}/PG_VERSION"
+      register: existing
+
+    - name: Never overwrite a database that is still there
+      ansible.builtin.assert:
+        that: not existing.stat.exists
+        fail_msg: "{{ data_dir }} is not empty. Move it away first."
+
+    - name: Create the data directory
+      ansible.builtin.file:
+        path: "{{ data_dir }}"
+        state: directory
+        owner: postgres
+        group: postgres
+        mode: "0700"
+
+    - name: Copy back the last backup and every change archived since
+      ansible.builtin.command: pgbackrest --stanza=main restore
+      become: true
+      become_user: postgres
+      changed_when: true
+
+    - name: Start PostgreSQL
+      ansible.builtin.systemd_service:
+        name: postgresql@{{ postgres_version }}-main
+        state: started
+
+    - name: Wait until it accepts writes
+      ansible.builtin.command: psql -Atc 'select pg_is_in_recovery()'
+      become: true
+      become_user: postgres
+      register: recovering
+      until: recovering.rc == 0 and recovering.stdout == 'f'
+      retries: 60
+      delay: 1
+      changed_when: false
+
+- name: Protect the restored database
+  hosts: operations
+  gather_facts: false
+  tasks:
+    - name: Take a fresh backup
+      ansible.builtin.command: systemctl start pgbackrest@full.service # noqa: command-instead-of-module
+      changed_when: true

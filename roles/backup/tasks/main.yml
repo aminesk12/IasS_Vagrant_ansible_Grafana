@@ -1,0 +1,46 @@
+- name: Install pgBackRest
+  ansible.builtin.apt:
+    name: [pgbackrest, openssh-client]
+    install_recommends: false
+
+- name: Configure pgBackRest
+  ansible.builtin.template:
+    src: pgbackrest.conf.j2
+    dest: /etc/pgbackrest.conf
+    owner: postgres
+    group: postgres
+    mode: "0640"
+
+- name: Give the postgres user an SSH key
+  ansible.builtin.user:
+    name: postgres
+    generate_ssh_key: true
+    ssh_key_type: ed25519
+    ssh_key_file: .ssh/id_ed25519
+
+- name: Read the public key
+  ansible.builtin.slurp:
+    src: /var/lib/postgresql/.ssh/id_ed25519.pub
+  register: backup_public_key
+
+- name: Read this server's identity
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  register: backup_host_key
+
+- name: Let the other server in, for backups only
+  ansible.posix.authorized_key:
+    user: postgres
+    key: "{{ hostvars[backup_peer].backup_public_key.content | b64decode | trim }}"
+    key_options: 'restrict,from="{{ hostvars[backup_peer].ip }}"'
+    exclusive: true
+  vars:
+    backup_peer: "{{ (groups['databases'] + groups['operations']) | reject('eq', inventory_hostname) | first }}"
+
+- name: Recognise the other server
+  ansible.builtin.copy:
+    dest: /etc/ssh/ssh_known_hosts   # the user's own file is rewritten by SSH itself
+    content: "{{ hostvars[backup_peer].ip }} {{ (hostvars[backup_peer].backup_host_key.content | b64decode).split()[:2] | join(' ') }}\n"
+    mode: "0644"
+  vars:
+    backup_peer: "{{ (groups['databases'] + groups['operations']) | reject('eq', inventory_hostname) | first }}"

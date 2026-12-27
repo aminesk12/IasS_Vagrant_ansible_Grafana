@@ -155,7 +155,14 @@ def test():
         def hosts():
             answer = json.loads(http(f"{OPS}:3000/api/datasources/proxy/uid/loki/loki/api/v1/label/host/values")[2] or b"{}")
             return set(answer.get("data") or [])
-        wait("logs from every server", lambda: hosts() == set(SERVERS), 90)
+        try:
+            wait("logs from every server", lambda: hosts() == set(SERVERS), 90)
+        except SystemExit:
+            print("received from:", hosts())
+            print(http(f"{OPS}:3000/api/datasources/proxy/uid/loki/loki/api/v1/label/host/values")[::2])
+            for unit in ("alloy", "loki", "grafana-server"):
+                print(on("ops", f"journalctl -u {unit} -n 15 --no-pager -o cat | cut -c1-300").stdout)
+            raise
         check("logs arrive from", True, ", ".join(sorted(hosts())))
     print("\nAll checks passed")
 
